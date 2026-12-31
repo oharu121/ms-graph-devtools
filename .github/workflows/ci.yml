@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [20, 22]
+        node-version: [22, 24]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -41,7 +41,7 @@ jobs:
         run: pnpm build
 
       - name: Upload coverage to Codecov
-        if: matrix.node-version == '20'
+        if: matrix.node-version == '24'
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

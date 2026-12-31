@@ -60,7 +60,7 @@
   },
   "homepage": "https://github.com/oharu121/ms-graph-devtools#readme",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.19.0"
   },
   "packageManager": "pnpm@10.21.0",
   "devDependencies": {
