@@ -1,12 +1,14 @@
 name: Dependabot Auto-Merge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
   contents: write
   pull-requests: write
+  checks: read
+  statuses: read
 
 jobs:
   auto-merge:
@@ -20,6 +22,31 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # No repository rule requires the tests to pass, so check them here.
+      # Without this step the merge below happens at once, even when they fail.
+      - name: Wait for the other checks to pass
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sleep 60 # let the other workflows register their checks
+          for _ in $(seq 80); do
+            result=$(gh pr view "$PR_URL" --json statusCheckRollup --jq '
+              [.statusCheckRollup[] | select(.workflowName != env.GITHUB_WORKFLOW)] as $c
+              | if any($c[]; (.conclusion // .state) | IN("FAILURE","ERROR","CANCELLED","TIMED_OUT","ACTION_REQUIRED","STARTUP_FAILURE")) then "fail"
+                elif any($c[]; (.status // "COMPLETED") != "COMPLETED" or .state == "PENDING" or .state == "EXPECTED") then "pending"
+                else "pass" end
+            ')
+            echo "$result"
+            case "$result" in
+              pass) exit 0 ;;
+              fail) echo "::error::A check failed, so this pull request is not merged."; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::Checks did not finish in time."
+          exit 1
+
       - name: Auto-approve Dependabot PR
         run: gh pr review --approve "$PR_URL"
         env:
@@ -27,7 +54,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Enable auto-merge for Dependabot PR
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: gh pr merge --auto --squash --match-head-commit "${{ github.event.pull_request.head.sha }}" "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
